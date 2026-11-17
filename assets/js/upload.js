@@ -319,7 +319,14 @@ document.getElementById("btn-upload").addEventListener("click", async (e) => {
   const token = new URLSearchParams(location.search).get("token");
   if (token) {
     await cobaJalurToken(token.trim());
-  } else {
-    tampilPanel("panel-verifikasi");
+    return;
+  }
+  tampilPanel("panel-verifikasi");
+  // Nomor rumah yang tersimpan di HP ini (diisi di beranda) → langsung diperiksa
+  let rumah = "";
+  try { rumah = localStorage.getItem("portal_nomor_rumah") || ""; } catch { /* abaikan */ }
+  if (rumah) {
+    document.getElementById("input-nomor-rumah").value = rumah;
+    document.getElementById("panel-verifikasi").requestSubmit?.();
   }
 })();

@@ -187,12 +187,12 @@ function renderPratinjauJadwal(bulan) {
     const j = peta[`${bulan}-${String(d).padStart(2, "0")}`];
     isi += j
       ? `<div class="rounded-lg border border-brand-300 bg-brand-50 p-1.5 sm:p-2 min-h-[3.5rem] min-w-0" title="${escapeHtml(j.nama_warga)}">
-           <p class="text-[10px] sm:text-xs text-stone-400">${d}</p>
+           <p class="text-xs text-stone-500">${d}</p>
            <p class="text-xs sm:text-sm font-bold text-brand-800 truncate">${escapeHtml(j.nomor_rumah)}</p>
            <p class="hidden sm:block text-xs text-stone-600 truncate">${escapeHtml(j.nama_warga)}</p>
          </div>`
       : `<div class="rounded-lg border border-stone-100 bg-stone-50 p-1.5 sm:p-2 min-h-[3.5rem]" title="Tidak diubah">
-           <p class="text-[10px] sm:text-xs text-stone-300">${d}</p>
+           <p class="text-xs text-stone-400">${d}</p>
          </div>`;
   }
   document.getElementById("pratinjau-jadwal").innerHTML = kepala + offset + isi;
@@ -732,7 +732,10 @@ document.getElementById("adm-tabel-warga").addEventListener("click", async (e) =
  * =================================================================== */
 let rekapMingguan = []; // dipakai tombol "salin untuk WA"
 
-/** Status satu hari jadwal: "sesuai" | "pengganti" | "tanpa" | "menunggu" */
+/**
+ * Status satu hari jadwal: "sesuai" | "pengganti" | "tanpa" | "menunggu".
+ * Foto bukti TIDAK WAJIB, jadi "tanpa"/"menunggu" ditampilkan netral (bukan pelanggaran).
+ */
 function statusHari(j, b, hariIni) {
   if (b) return (b.diunggah_oleh && b.diunggah_oleh !== j.nomor_rumah) ? "pengganti" : "sesuai";
   return j.tanggal === hariIni ? "menunggu" : "tanpa";
@@ -753,8 +756,8 @@ async function muatBukti() {
   const LENCANA = {
     sesuai: (b) => `<span class="px-2 py-1 rounded-full text-xs bg-emerald-100 text-emerald-700"><i class="fa-solid fa-check mr-1"></i>${formatWaktu(b.created_at)}</span>`,
     pengganti: (b) => `<span class="px-2 py-1 rounded-full text-xs bg-amber-100 text-amber-800"><i class="fa-solid fa-people-arrows mr-1"></i>Pengganti: ${escapeHtml(b.diunggah_oleh)} · ${formatWaktu(b.created_at)}</span>`,
-    menunggu: () => `<span class="px-2 py-1 rounded-full text-xs bg-stone-100 text-stone-600"><i class="fa-solid fa-hourglass-half mr-1"></i>Menunggu</span>`,
-    tanpa: () => `<span class="px-2 py-1 rounded-full text-xs bg-rose-100 text-rose-700"><i class="fa-solid fa-xmark mr-1"></i>Tanpa bukti</span>`,
+    menunggu: () => `<span class="px-2 py-1 rounded-full text-xs bg-stone-100 text-stone-600">Belum ada foto</span>`,
+    tanpa: () => `<span class="px-2 py-1 rounded-full text-xs bg-stone-100 text-stone-600">Tanpa foto</span>`,
   };
 
   document.getElementById("adm-tabel-bukti").innerHTML = jadwal.length
@@ -792,9 +795,9 @@ async function muatBukti() {
   document.getElementById("adm-rekap-bukti").innerHTML = rekapMingguan.length
     ? rekapMingguan.map((p, i) => {
       const catatan = [
-        ...p.tanpa.map((j) => `<span class="text-rose-700">${hariPendek(j.tanggal)}: ${escapeHtml(j.nomor_rumah)} tanpa bukti</span>`),
+        ...p.tanpa.map((j) => `<span class="text-stone-600">${hariPendek(j.tanggal)}: ${escapeHtml(j.nomor_rumah)} tanpa foto</span>`),
         ...p.pengganti.map((j) => `<span class="text-amber-700">${hariPendek(j.tanggal)}: ${escapeHtml(j.oleh)} menggantikan ${escapeHtml(j.nomor_rumah)}</span>`),
-        ...(p.menunggu ? [`<span class="text-stone-500">Hari ini menunggu bukti</span>`] : []),
+        ...(p.menunggu ? [`<span class="text-stone-500">Hari ini belum ada foto</span>`] : []),
       ];
       return `
         <tr class="hover:bg-stone-50 align-top">
@@ -802,9 +805,9 @@ async function muatBukti() {
           <td class="px-3 py-3 text-center">${p.hari}</td>
           <td class="px-3 py-3 text-center font-semibold text-emerald-700">${p.sesuai}</td>
           <td class="px-3 py-3 text-center font-semibold text-amber-700">${p.pengganti.length}</td>
-          <td class="px-3 py-3 text-center font-semibold text-rose-700">${p.tanpa.length}</td>
-          <td class="px-4 py-3 text-xs space-y-0.5">${catatan.length ? catatan.map((c) => `<div>${c}</div>`).join("") : `<span class="text-emerald-700">Semua terkunci sesuai jadwal</span>`}</td>
-          <td class="px-3 py-3 text-right"><button data-salin-rekap="${i}" class="w-9 h-9 rounded-lg text-emerald-600 hover:bg-emerald-50" title="Salin laporan untuk WhatsApp"><i class="fa-brands fa-whatsapp text-lg"></i></button></td>
+          <td class="px-3 py-3 text-center font-semibold text-stone-600">${p.tanpa.length}</td>
+          <td class="px-4 py-3 text-xs space-y-0.5">${catatan.length ? catatan.map((c) => `<div>${c}</div>`).join("") : `<span class="text-emerald-700">Semua ada fotonya</span>`}</td>
+          <td class="px-3 py-3 text-right"><button data-salin-rekap="${i}" class="w-11 h-11 rounded-lg text-emerald-600 hover:bg-emerald-50" title="Salin laporan untuk WhatsApp"><i class="fa-brands fa-whatsapp text-lg"></i></button></td>
         </tr>`;
     }).join("")
     : `<tr><td colspan="7" class="px-4 py-6 text-center text-stone-400">Belum ada data.</td></tr>`;
@@ -817,17 +820,13 @@ function teksLaporanWA(p) {
     `*Laporan Kunci Gerbang ${CFG.NAMA_CLUSTER}*`,
     `Pekan ${rentang}`,
     "",
-    `✅ Sesuai jadwal: ${p.sesuai} hari`,
-    `🔁 Oleh pengganti: ${p.pengganti.length} hari`,
-    `❌ Tanpa bukti: ${p.tanpa.length} hari`,
+    `✅ Ada foto (petugas terjadwal): ${p.sesuai} hari`,
+    `🔁 Ada foto (pengganti): ${p.pengganti.length} hari`,
+    `📷 Tanpa foto: ${p.tanpa.length} hari (foto tidak wajib)`,
   ];
   if (p.pengganti.length) {
     baris.push("", "*Pengganti:*", ...p.pengganti.map((j) =>
       `- ${formatTanggal(j.tanggal, { weekday: "long", day: "numeric", month: "short" })}: Rumah ${j.oleh} menggantikan Rumah ${j.nomor_rumah}`));
-  }
-  if (p.tanpa.length) {
-    baris.push("", "*Tanpa bukti:*", ...p.tanpa.map((j) =>
-      `- ${formatTanggal(j.tanggal, { weekday: "long", day: "numeric", month: "short" })}: Rumah ${j.nomor_rumah} (${j.nama_warga})`));
   }
   baris.push("", "Terima kasih atas partisipasinya menjaga keamanan cluster 🙏");
   return baris.join("\n");

@@ -264,12 +264,13 @@ function htmlMatriksIuran(warga, transaksi, tahun, opsi = {}) {
       </tr>
     </tfoot>`;
 
-  const kosong = `<tr><td colspan="15" class="px-4 py-6 text-center text-stone-400">Belum ada data warga.</td></tr>`;
+  const kosong = `<tr><td colspan="15" class="px-4 py-6 text-center text-stone-500">Belum ada data warga.</td></tr>`;
   return `<table class="w-full text-sm">${kepala}<tbody>${daftar.length ? isi : kosong}</tbody>${daftar.length ? kaki : ""}</table>`;
 }
 
 /**
- * HTML tabel pengeluaran uang kas per bulan (Januari–Desember).
+ * HTML tabel pengeluaran uang kas per bulan. Hanya bulan yang ADA
+ * pengeluarannya yang ditampilkan (bulan kosong tidak memanjangkan tabel).
  * opsi.admin: tampilkan tombol hapus (data-hapus-kas) per item.
  */
 function htmlPengeluaran(transaksi, tahun, opsi = {}) {
@@ -279,43 +280,44 @@ function htmlPengeluaran(transaksi, tahun, opsi = {}) {
     .sort((a, b) => (a.tanggal < b.tanggal ? -1 : 1))
     .forEach((r) => perBulan[Number(r.tanggal.slice(5, 7)) - 1].push(r));
 
+  const bulanAda = NAMA_BULAN.map((nama, i) => ({ nama, item: perBulan[i] })).filter((b) => b.item.length);
+  if (!bulanAda.length) {
+    return `<p class="px-5 py-6 text-stone-500">Belum ada pengeluaran di tahun ${tahun}.</p>`;
+  }
+
   let total = 0;
-  const isi = NAMA_BULAN.map((nama, i) => {
-    const item = perBulan[i];
+  const isi = bulanAda.map(({ nama, item }, i) => {
     const sub = item.reduce((s, r) => s + Number(r.jumlah), 0);
     total += sub;
-    const ket = item.length
-      ? item.map((r) => `
-          <div class="flex items-start justify-between gap-3 py-0.5">
-            <span>${escapeHtml(r.keterangan)} <span class="text-xs text-stone-400">(${formatTanggal(r.tanggal, { day: "numeric", month: "short" })})</span></span>
-            <span class="whitespace-nowrap text-stone-600">${formatRupiah(r.jumlah)}${opsi.admin
-              ? ` <button data-hapus-kas="${r.id}" class="ml-1 text-rose-400 hover:text-rose-700" title="Hapus"><i class="fa-solid fa-trash text-xs"></i></button>` : ""}</span>
-          </div>`).join("")
-      : `<span class="text-stone-300">—</span>`;
+    const ket = item.map((r) => `
+      <div class="flex items-start justify-between gap-3 py-0.5">
+        <span>${escapeHtml(r.keterangan)} <span class="text-sm text-stone-500">(${formatTanggal(r.tanggal, { day: "numeric", month: "short" })})</span></span>
+        <span class="whitespace-nowrap text-stone-700">${formatRupiah(r.jumlah)}${opsi.admin
+          ? ` <button data-hapus-kas="${r.id}" class="ml-1 w-9 h-9 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50" title="Hapus"><i class="fa-solid fa-trash"></i></button>` : ""}</span>
+      </div>`).join("");
     return `
       <tr class="border-t border-stone-100 align-top">
-        <td class="px-3 py-2 text-center text-stone-500">${i + 1}</td>
-        <td class="px-3 py-2 font-medium whitespace-nowrap">${nama}</td>
-        <td class="px-3 py-2">${ket}</td>
-        <td class="px-3 py-2 text-right font-semibold whitespace-nowrap text-rose-700">${sub ? formatRupiah(sub) : ""}</td>
+        <td class="hidden sm:table-cell px-3 py-3 text-center text-stone-500">${i + 1}</td>
+        <td class="px-3 py-3 font-semibold whitespace-nowrap">${nama}</td>
+        <td class="px-3 py-3">${ket}</td>
+        <td class="hidden sm:table-cell px-3 py-3 text-right font-semibold whitespace-nowrap text-rose-700">${formatRupiah(sub)}</td>
       </tr>`;
   }).join("");
 
   return `
-    <table class="w-full text-sm min-w-[560px]">
-      <thead class="bg-stone-50 text-stone-500 text-left text-xs">
+    <table class="w-full text-sm">
+      <thead class="bg-stone-50 text-stone-600 text-left">
         <tr>
-          <th class="px-3 py-2 font-medium w-12 text-center">No</th>
+          <th class="hidden sm:table-cell px-3 py-2 font-medium w-12 text-center">No</th>
           <th class="px-3 py-2 font-medium w-28">Bulan</th>
           <th class="px-3 py-2 font-medium">Keterangan</th>
-          <th class="px-3 py-2 font-medium text-right w-36">Jumlah</th>
+          <th class="hidden sm:table-cell px-3 py-2 font-medium text-right w-36">Jumlah</th>
         </tr>
       </thead>
       <tbody>${isi}</tbody>
       <tfoot class="bg-stone-100 font-semibold">
         <tr class="border-t-2 border-stone-300">
-          <td colspan="3" class="px-3 py-2 text-right">Total pengeluaran ${tahun}</td>
-          <td class="px-3 py-2 text-right whitespace-nowrap text-rose-700">${formatRupiah(total)}</td>
+          <td colspan="4" class="px-3 py-3 text-right">Total pengeluaran ${tahun}: <span class="whitespace-nowrap text-rose-700">${formatRupiah(total)}</span></td>
         </tr>
       </tfoot>
     </table>`;
