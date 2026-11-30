@@ -13,26 +13,50 @@
 
 let jadwalDraf = []; // draf jadwal yang belum disimpan
 const NOTIF_AKTIF = CFG.NOTIF_AKTIF === true; // broadcast notifikasi (config.js)
+const FOTO_AKTIF = CFG.FOTO_AKTIF === true;   // tab Bukti Foto (config.js)
+let peranSaya = null; // "admin" | "bendahara" (dari tabel admins)
 
 /* =====================================================================
- * AUTENTIKASI
+ * AUTENTIKASI & PERAN
+ *  admin     : semua tab
+ *  bendahara : hanya tab Kas (dijaga juga oleh RLS: bendahara hanya boleh
+ *              mengubah tabel uang_kas, lihat supabase/migrations/005)
  * =================================================================== */
+async function ambilPeran() {
+  const { data, error } = await sb.rpc("peran_saya");
+  if (!error) return data || null;
+  // Migrasi 005 belum dijalankan → belum ada peran; semua pengurus = admin
+  const { data: admin } = await sb.rpc("is_admin");
+  return admin ? "admin" : null;
+}
+
 async function cekSesi() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) return tampilLogin();
 
   // Pastikan akun ini terdaftar sebagai pengurus (tabel admins)
-  const { data: admin, error } = await sb.rpc("is_admin");
-  if (error || !admin) {
+  peranSaya = await ambilPeran();
+  if (!peranSaya) {
     toast("Akun ini bukan pengurus. Hubungi ketua pengurus.", "error");
     await sb.auth.signOut();
     return tampilLogin();
   }
 
+  const bendahara = peranSaya === "bendahara";
   document.getElementById("email-admin").textContent = session.user.email;
+  document.getElementById("label-panel").textContent = bendahara ? "Panel Bendahara" : "Panel Pengurus";
+  document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("hidden", !tabDiizinkan(b.dataset.tab)));
   tampil("layar-login", false);
   tampil("layar-admin", true);
   bukaTab(localStorage.getItem("admin_tab") || "jadwal");
+}
+
+/** Tab yang boleh dibuka akun ini */
+function tabDiizinkan(nama) {
+  if (!PEMUAT_TAB[nama]) return false;
+  if (peranSaya === "bendahara") return nama === "kas";
+  if (nama === "bukti") return FOTO_AKTIF;
+  return true;
 }
 
 function tampilLogin() {
@@ -70,7 +94,7 @@ const PEMUAT_TAB = {
 };
 
 function bukaTab(nama) {
-  if (!PEMUAT_TAB[nama]) nama = "jadwal";
+  if (!tabDiizinkan(nama)) nama = peranSaya === "bendahara" ? "kas" : "jadwal";
   document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("hidden", p.id !== `tab-${nama}`));
   document.querySelectorAll(".tab-btn").forEach((b) => {
     const aktif = b.dataset.tab === nama;
@@ -300,7 +324,9 @@ async function muatKasAdmin() {
     ambilSemua(() => sb
       .from("uang_kas").select("*")
       .order("tanggal", { ascending: false }).order("id", { ascending: false })),
-    sb.from("warga").select("nomor_rumah, nama, aktif").order("id"),
+    // Lewat RPC publik (nomor & nama saja) agar bendahara juga bisa memakainya;
+    // tabel warga sendiri hanya terbuka untuk admin.
+    sb.rpc("daftar_warga_publik"),
   ]);
   if (error) return toast("Gagal memuat kas: " + error.message, "error");
 

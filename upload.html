@@ -32,8 +32,16 @@
 
   <main class="max-w-lg mx-auto px-4 py-6 space-y-4">
 
+    <!-- FITUR DIMATIKAN (FOTO_AKTIF = false di config.js) -->
+    <div id="panel-nonaktif" class="hidden bg-white rounded-2xl border border-stone-200 p-6 text-center">
+      <span class="w-16 h-16 mx-auto rounded-full grid place-items-center bg-stone-100 text-stone-500 text-3xl"><i class="fa-solid fa-camera"></i></span>
+      <h2 class="font-bold text-xl mt-3">Upload Foto Sedang Ditutup</h2>
+      <p class="text-stone-600 mt-1">Fitur upload foto gerbang dinonaktifkan sementara oleh pengurus.</p>
+      <a href="index.html" class="mt-4 block w-full py-3 rounded-xl bg-brand-700 text-white font-semibold hover:bg-brand-800"><i class="fa-solid fa-house mr-2"></i>Kembali ke Beranda</a>
+    </div>
+
     <!-- Info piket hari ini -->
-    <div class="rounded-2xl bg-gradient-to-br from-brand-700 to-brand-900 text-white p-5">
+    <div id="kartu-info-upload" class="rounded-2xl bg-gradient-to-br from-brand-700 to-brand-900 text-white p-5">
       <p class="text-brand-100 text-sm"><i class="fa-regular fa-calendar mr-1"></i><span id="tanggal-hari-ini">-</span></p>
       <p class="mt-2 text-sm text-brand-100">Petugas kunci gerbang hari ini</p>
       <p id="info-piket" class="text-2xl font-extrabold">Memuat...</p>
@@ -41,7 +49,7 @@
     </div>
 
     <!-- Foto bukti tidak wajib -->
-    <p class="text-sm text-stone-700 bg-white border border-stone-200 rounded-2xl px-4 py-3"><i class="fa-solid fa-circle-info text-brand-600 mr-1"></i>Upload foto <b>tidak wajib</b>. Foto membantu pengurus memastikan gerbang sudah terkunci. Khusus petugas piket hari ini atau penggantinya.</p>
+    <p id="catatan-upload" class="text-sm text-stone-700 bg-white border border-stone-200 rounded-2xl px-4 py-3"><i class="fa-solid fa-circle-info text-brand-600 mr-1"></i>Upload foto <b>tidak wajib</b>. Foto membantu pengurus memastikan gerbang sudah terkunci. Khusus petugas piket hari ini atau penggantinya.</p>
 
     <!-- STATUS: memeriksa token -->
     <div id="panel-memuat" class="bg-white rounded-2xl border border-stone-200 p-6 text-center text-stone-500">

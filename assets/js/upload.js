@@ -24,7 +24,9 @@ let jadwalHariIni = null;      // { nomor_rumah, nama_warga } atau null
 let calonPengganti = null;     // nomor rumah yang menawarkan diri sebagai pengganti
 let infoPiketSiap = Promise.resolve(); // selesai saat jadwalHariIni sudah dimuat
 
-const PANEL = ["panel-memuat", "panel-verifikasi", "panel-upload", "panel-sukses", "panel-tolak"];
+const FOTO_AKTIF = CFG.FOTO_AKTIF === true; // fitur foto bukti gerbang (config.js)
+
+const PANEL = ["panel-memuat", "panel-verifikasi", "panel-upload", "panel-sukses", "panel-tolak", "panel-nonaktif"];
 function tampilPanel(id) {
   PANEL.forEach((p) => tampil(p, p === id));
 }
@@ -315,6 +317,14 @@ document.getElementById("btn-upload").addEventListener("click", async (e) => {
  * INISIALISASI
  * ------------------------------------------------------------------- */
 (async function init() {
+  // Fitur foto dimatikan → hanya tampilkan pemberitahuan
+  if (!FOTO_AKTIF) {
+    tampil("kartu-info-upload", false);
+    tampil("catatan-upload", false);
+    tampilPanel("panel-nonaktif");
+    return;
+  }
+
   infoPiketSiap = muatInfoPiket();
   const token = new URLSearchParams(location.search).get("token");
   if (token) {

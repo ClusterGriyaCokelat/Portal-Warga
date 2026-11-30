@@ -23,6 +23,13 @@ window.APP_CONFIG = {
   // Catatan: kiriman otomatis dari server diatur terpisah lewat job pg_cron (lihat supabase/cron.sql).
   NOTIF_AKTIF: false,
 
+  // Fitur foto bukti kunci gerbang:
+  //  - menu & tombol "Foto Gerbang / Upload Foto" dan status foto di jadwal (halaman warga)
+  //  - halaman upload.html
+  //  - tab "Bukti Foto" di panel pengurus
+  // false = disembunyikan. Ubah ke true untuk menyalakan lagi.
+  FOTO_AKTIF: false,
+
   // Identitas cluster
   NAMA_CLUSTER: "Cluster Griya Cokelat",
   ALAMAT_CLUSTER: "Waru, Kec. Parung, Kabupaten Bogor, Jawa Barat 16330",

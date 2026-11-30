@@ -10,6 +10,7 @@
 const KUNCI_RUMAH_LOKAL = "portal_nomor_rumah";   // nomor rumah perangkat ini (permanen)
 const KUNCI_LEWATI_RUMAH = "portal_lewati_rumah"; // popup dilewati (hanya sesi ini)
 const NOTIF_AKTIF = CFG.NOTIF_AKTIF === true;      // fitur pengingat (config.js)
+const FOTO_AKTIF = CFG.FOTO_AKTIF === true;        // fitur foto bukti gerbang (config.js)
 let bulanTampil = todayWIB().slice(0, 7);          // bulan jadwal yang sedang ditampilkan ("YYYY-MM")
 let jadwalLengkapHp = false;                       // HP: false = 7 hari ke depan, true = sebulan
 
@@ -192,13 +193,14 @@ async function muatJadwal() {
   document.getElementById("label-bulan").textContent = namaBulan(bulanTampil);
   tampil("btn-bulan-ini", bulanTampil !== bulanIni);
 
-  // Jadwal + status foto (status lewat RPC publik, tanpa foto; gagal → jadwal saja)
+  // Jadwal + status foto (status lewat RPC publik, tanpa foto; gagal → jadwal saja).
+  // Bila fitur foto dimatikan, status foto tidak diambil sama sekali.
   const [{ data, error }, { data: status }] = await Promise.all([
     sb.from("jadwal_piket")
       .select("tanggal, hari, nomor_rumah, nama_warga")
       .gte("tanggal", awal).lte("tanggal", akhirAmbil)
       .order("tanggal"),
-    sb.rpc("status_piket", { p_dari: awal, p_sampai: akhirAmbil }),
+    FOTO_AKTIF ? sb.rpc("status_piket", { p_dari: awal, p_sampai: akhirAmbil }) : Promise.resolve({ data: [] }),
   ]);
 
   const grid = document.getElementById("grid-jadwal");
@@ -312,7 +314,7 @@ async function muatPiketHariIni() {
   const hariIni = todayWIB();
   const [{ data: piket }, { data: status }] = await Promise.all([
     sb.from("jadwal_piket").select("nomor_rumah, nama_warga").eq("tanggal", hariIni).maybeSingle(),
-    sb.rpc("status_piket", { p_dari: hariIni, p_sampai: hariIni }),
+    FOTO_AKTIF ? sb.rpc("status_piket", { p_dari: hariIni, p_sampai: hariIni }) : Promise.resolve({ data: [] }),
   ]);
   const wadah = document.getElementById("pengumuman-piket");
 
@@ -335,6 +337,7 @@ async function muatPiketHariIni() {
       <p class="mt-3 text-3xl font-extrabold text-brand-900 leading-tight">Rumah ${escapeHtml(piket.nomor_rumah)}</p>
       <p class="text-lg text-stone-700">${escapeHtml(piket.nama_warga)}</p>
       <p class="mt-2 text-stone-700"><i class="fa-solid fa-lock text-stone-500 mr-1.5"></i>Gerbang dikunci pukul <b>${escapeHtml(CFG.JAM_TUTUP)} WIB</b></p>
+      ${FOTO_AKTIF ? `
       <div class="mt-auto">
         ${foto
           ? `<p class="mt-4 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium ${foto.lencana}"><i class="fa-solid ${foto.ikon}"></i>${escapeHtml(foto.teks)}</p>`
@@ -342,7 +345,7 @@ async function muatPiketHariIni() {
                <p class="text-sm text-stone-600 sm:flex-1">Foto bukti boleh diunggah, tidak wajib.</p>
                <a href="upload.html" class="inline-flex justify-center items-center gap-2 px-4 py-3 rounded-xl border border-brand-300 bg-white text-brand-700 font-semibold hover:bg-brand-50"><i class="fa-solid fa-camera"></i>Upload Foto (opsional)</a>
              </div>`}
-      </div>
+      </div>` : ""}
     </article>`;
 }
 
@@ -653,6 +656,12 @@ if (NOTIF_AKTIF) {
 } else {
   document.getElementById("grid-piket")?.classList.remove("lg:grid-cols-5");
   document.getElementById("pengumuman-piket")?.classList.remove("lg:col-span-3");
+}
+
+// Menu & keterangan foto gerbang: hanya bila fitur foto aktif
+if (FOTO_AKTIF) {
+  document.querySelectorAll("[data-fitur-foto]").forEach((el) => el.classList.remove("hidden"));
+  document.getElementById("nav-bawah")?.classList.replace("grid-cols-3", "grid-cols-4");
 }
 
 // Tabel iuran semua warga: terbuka di layar lebar, dilipat di HP
