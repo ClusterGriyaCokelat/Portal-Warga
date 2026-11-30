@@ -46,6 +46,7 @@ async function cekSesi() {
   document.getElementById("email-admin").textContent = session.user.email;
   document.getElementById("label-panel").textContent = bendahara ? "Panel Bendahara" : "Panel Pengurus";
   document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("hidden", !tabDiizinkan(b.dataset.tab)));
+  tampil("tab-nav", !bendahara); // bendahara hanya punya 1 tab → baris tab tidak perlu
   tampil("layar-login", false);
   tampil("layar-admin", true);
   bukaTab(localStorage.getItem("admin_tab") || "jadwal");
@@ -343,18 +344,7 @@ async function muatKasAdmin() {
 
   isiPilihanTahun("adm-kas-tahun", data);
   renderBukuKasAdmin();
-
-  // Riwayat pengeluaran (terbaru di atas)
-  const pengeluaran = data.filter((r) => r.tipe === "keluar");
-  document.getElementById("adm-tabel-kas").innerHTML = pengeluaran.length
-    ? pengeluaran.map((r) => `
-      <tr class="hover:bg-stone-50">
-        <td class="px-3 py-3 whitespace-nowrap text-stone-500">${formatTanggal(r.tanggal, { day: "numeric", month: "short", year: "numeric" })}</td>
-        <td class="px-3 py-3">${escapeHtml(r.keterangan)}</td>
-        <td class="px-3 py-3 text-right font-semibold whitespace-nowrap text-rose-700">${formatRupiah(r.jumlah)}</td>
-        <td class="px-3 py-3 text-center"><button data-hapus-kas="${r.id}" class="text-rose-500 hover:text-rose-700" title="Hapus"><i class="fa-solid fa-trash"></i></button></td>
-      </tr>`).join("")
-    : `<tr><td colspan="4" class="px-4 py-6 text-center text-stone-400">Belum ada pengeluaran.</td></tr>`;
+  // Riwayat pengeluaran tampil di rekap per bulan (htmlPengeluaran) di kartu Pengeluaran
 }
 
 // Input pengeluaran (tipe selalu "keluar", tanpa nomor rumah)
@@ -368,7 +358,7 @@ document.getElementById("form-kas").addEventListener("submit", async (e) => {
   if (!keterangan) return toast("Keterangan pengeluaran wajib diisi.", "error");
   if (!(jumlah > 0)) return toast("Jumlah harus lebih dari 0.", "error");
 
-  const pulihkan = tombolLoading(e.submitter || document.querySelector('button[form="form-kas"]'), "");
+  const pulihkan = tombolLoading(e.submitter || document.querySelector('#form-kas button[type="submit"]'), "Menyimpan...");
   const { error } = await sb.from("uang_kas").insert({ tanggal, keterangan, tipe: "keluar", jumlah });
   pulihkan();
   if (error) return toast("Gagal menyimpan: " + error.message, "error");
@@ -394,14 +384,48 @@ document.addEventListener("click", async (e) => {
 /* ---------------------------------------------------------------------
  * Buku kas: tabel iuran (klik sel) & tabel pengeluaran per bulan
  * ------------------------------------------------------------------- */
+let tahunMatriks = null; // tahun yang terakhir ditampilkan di tabel iuran
+
 function renderBukuKasAdmin() {
   const tahun = Number(document.getElementById("adm-kas-tahun").value);
   document.querySelectorAll(".label-tahun").forEach((el) => (el.textContent = tahun));
   document.querySelectorAll(".label-iuran").forEach((el) => (el.textContent = formatRupiah(IURAN_BULANAN)));
-  document.getElementById("adm-matriks-iuran").innerHTML =
-    htmlMatriksIuran(kasCache.warga, kasCache.transaksi, tahun, { admin: true });
+
+  // Tahun sama (mis. setelah simpan) → pertahankan posisi geser; tahun baru → ke bulan ini
+  const wadah = document.getElementById("adm-matriks-iuran");
+  // (scrollLeft 0 = belum pernah digeser / tab baru dibuka lagi → geser otomatis)
+  const posisiLama = tahun === tahunMatriks && wadah.scrollLeft > 0 ? wadah.scrollLeft : null;
+  wadah.innerHTML = htmlMatriksIuran(kasCache.warga, kasCache.transaksi, tahun, { admin: true });
+  tahunMatriks = tahun;
+  // Tunggu 1 frame: Tailwind Play CDN baru menyusun CSS untuk kelas baru setelah
+  // innerHTML berubah, jadi lebar kolom belum benar bila diukur langsung.
+  requestAnimationFrame(() => {
+    if (posisiLama !== null) wadah.scrollLeft = posisiLama;
+    else gulirKeBulanIni(wadah, tahun);
+  });
+
   document.getElementById("adm-tabel-pengeluaran").innerHTML =
     htmlPengeluaran(kasCache.transaksi, tahun, { admin: true });
+}
+
+/**
+ * Geser tabel iuran ke samping agar bulan lalu & bulan ini langsung terlihat
+ * di sebelah kolom Nama (di HP hanya ±3 bulan yang muat). Hanya untuk tahun berjalan.
+ */
+function gulirKeBulanIni(wadah, tahun) {
+  wadah.scrollLeft = 0;
+  const [thIni, blnIni] = todayWIB().split("-").map(Number);
+  if (tahun !== thIni) return;
+  const kolom = wadah.querySelectorAll("thead th"); // [No, Nama, Jan … Des, Total]
+  const nama = kolom[1];
+  const kini = kolom[1 + blnIni];
+  const target = kolom[2 + Math.max(0, blnIni - 2)]; // mulai dari bulan lalu
+  if (!nama || !kini || !target) return;
+  // Layar lebar: bulan ini sudah terlihat → biarkan mulai dari Januari
+  if (kini.getBoundingClientRect().right <= wadah.getBoundingClientRect().right) return;
+  // Pakai posisi di layar (offsetLeft kolom sticky dihitung dari <body>, bukan dari tabel)
+  const geser = target.getBoundingClientRect().left - nama.getBoundingClientRect().right;
+  wadah.scrollLeft = Math.max(0, Math.round(geser));
 }
 
 document.getElementById("adm-kas-tahun").addEventListener("change", renderBukuKasAdmin);
@@ -567,9 +591,9 @@ function bukaModalIuran(rumah, bulan) {
         <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-emerald-50 text-sm">
           <span><i class="fa-solid fa-circle-check text-emerald-600 mr-1"></i><b>${formatRupiah(r.jumlah)}</b>
             <span class="text-stone-500">· dibayar ${formatTanggal(r.tanggal, { day: "numeric", month: "short", year: "numeric" })}</span></span>
-          <button type="button" data-hapus-kas="${r.id}" class="text-rose-500 hover:text-rose-700" title="Hapus pembayaran ini"><i class="fa-solid fa-trash"></i></button>
+          <button type="button" data-hapus-kas="${r.id}" class="w-10 h-10 shrink-0 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-100" title="Hapus pembayaran ini"><i class="fa-solid fa-trash"></i></button>
         </div>`).join("") +
-      `<p class="text-xs text-stone-500">Isi form di bawah hanya bila ada pembayaran tambahan untuk bulan ini.</p>`
+      `<p class="text-sm text-stone-500">Isi form di bawah hanya bila ada pembayaran tambahan untuk bulan ini.</p>`
     : `<p class="text-sm text-rose-600"><i class="fa-solid fa-circle-xmark mr-1"></i>Belum ada pembayaran untuk bulan ini.</p>`;
 
   document.getElementById("iuran-tanggal").value = todayWIB();
