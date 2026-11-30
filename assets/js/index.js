@@ -353,6 +353,7 @@ async function muatPiketHariIni() {
  * 5. UANG KAS (rekap dihitung otomatis di JavaScript)
  * ------------------------------------------------------------------- */
 let kasWarga = [];     // [{nomor_rumah, nama, aktif}] dari RPC publik
+let bulanIuranHp = null; // bulan di tampilan per bulan (HP/tablet); null = bawaan
 let kasTransaksi = []; // semua baris uang_kas
 
 async function muatKas() {
@@ -411,9 +412,19 @@ function renderBukuKas() {
   document.querySelectorAll(".label-tahun").forEach((el) => (el.textContent = tahun));
   document.querySelectorAll(".label-iuran").forEach((el) => (el.textContent = formatRupiah(CFG.IURAN_BULANAN || 25000)));
   renderIuranSaya(tahun);
-  document.getElementById("matriks-iuran").innerHTML = htmlMatriksIuran(kasWarga, kasTransaksi, tahun);
+  // Tanpa geser ke samping: tabel 12 bulan di layar lebar, per bulan di HP/tablet
+  bulanIuranHp ??= bulanIuranBawaan(tahun);
+  document.getElementById("matriks-iuran").innerHTML = htmlTabelIuran(kasWarga, kasTransaksi, tahun, bulanIuranHp);
   document.getElementById("tabel-pengeluaran").innerHTML = htmlPengeluaran(kasTransaksi, tahun);
 }
+
+// Tombol ‹ › di tampilan per bulan (HP/tablet)
+document.getElementById("matriks-iuran").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-geser-bulan]");
+  if (!btn || btn.disabled) return;
+  bulanIuranHp = Math.min(12, Math.max(1, bulanIuranHp + Number(btn.dataset.geserBulan)));
+  renderBukuKas();
+});
 
 /**
  * Kartu "Iuran Rumah Anda": 12 bulan dengan status Lunas / Kurang / Belum,
@@ -478,7 +489,10 @@ function renderIuranSaya(tahun) {
     <div class="mt-3 grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-12 gap-2">${sel}</div>`;
 }
 
-document.getElementById("kas-tahun").addEventListener("change", renderBukuKas);
+document.getElementById("kas-tahun").addEventListener("change", () => {
+  bulanIuranHp = null; // tahun baru → kembali ke bulan bawaan tahun itu
+  renderBukuKas();
+});
 
 /* ---------------------------------------------------------------------
  * REALTIME: dengarkan perubahan tabel & muat ulang bagian terkait

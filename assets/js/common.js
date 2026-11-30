@@ -189,13 +189,11 @@ function isiPilihanTahun(selectId, transaksi) {
 }
 
 /**
- * HTML tabel iuran warga per bulan.
- * warga: [{nomor_rumah, nama, aktif}] (urutan = kolom NO)
- * opsi.admin: sel bisa diklik (atribut data-sel="RUMAH|BULAN") & bulan lewat
- *             yang belum bayar diberi warna merah muda.
+ * Data iuran satu tahun → { peta, daftar }
+ *  peta[rumah][bulan] = total dibayar
+ *  daftar = warga aktif + warga nonaktif/tak terdaftar yang punya pembayaran di tahun ini
  */
-function htmlMatriksIuran(warga, transaksi, tahun, opsi = {}) {
-  // peta[rumah][bulan] = total dibayar
+function dataIuran(warga, transaksi, tahun) {
   const peta = {};
   for (const r of transaksi) {
     const b = bulanIuran(r, tahun);
@@ -203,13 +201,38 @@ function htmlMatriksIuran(warga, transaksi, tahun, opsi = {}) {
     const baris = (peta[r.nomor_rumah] ||= {});
     baris[b] = (baris[b] || 0) + Number(r.jumlah);
   }
-
-  // Baris = warga aktif + warga nonaktif/tak terdaftar yang punya pembayaran di tahun ini
   const daftar = warga.filter((w) => w.aktif || peta[w.nomor_rumah]);
   const dikenal = new Set(warga.map((w) => w.nomor_rumah));
   Object.keys(peta).filter((k) => !dikenal.has(k)).sort()
     .forEach((k) => daftar.push({ nomor_rumah: k, nama: "(tidak terdaftar)" }));
+  return { peta, daftar };
+}
 
+/** Bulan bawaan tampilan per bulan: bulan ini (tahun berjalan), Desember (tahun lalu), Januari (tahun depan) */
+function bulanIuranBawaan(tahun) {
+  const [th, bln] = todayWIB().split("-").map(Number);
+  return tahun === th ? bln : tahun < th ? 12 : 1;
+}
+
+/**
+ * HTML tabel iuran warga, TANPA geser ke samping:
+ *  - layar lebar (lg ke atas): tabel 12 bulan (nama bulan disingkat agar muat)
+ *  - HP & tablet: tampilan per bulan (satu baris per rumah) + tombol ‹ › ganti bulan
+ * warga: [{nomor_rumah, nama, aktif}] (urutan = kolom NO)
+ * bulan: bulan yang tampil di tampilan per bulan (1–12)
+ * opsi.admin: sel/baris bisa diklik (atribut data-sel="RUMAH|BULAN") & bulan lewat
+ *             yang belum bayar diberi warna merah muda.
+ * Tombol ganti bulan memakai atribut data-geser-bulan="-1|1" (ditangani halaman).
+ */
+function htmlTabelIuran(warga, transaksi, tahun, bulan, opsi = {}) {
+  const data = dataIuran(warga, transaksi, tahun);
+  return `
+    <div class="hidden lg:block overflow-x-auto">${htmlMatriksIuran(data, tahun, opsi)}</div>
+    <div class="lg:hidden">${htmlIuranBulanan(data, tahun, bulan, opsi)}</div>`;
+}
+
+/** Tabel 12 bulan (layar lebar) */
+function htmlMatriksIuran({ peta, daftar }, tahun, opsi = {}) {
   const [thIni, blnIni] = todayWIB().split("-").map(Number);
   const totalBulan = Array(13).fill(0);
   let totalSemua = 0;
@@ -217,16 +240,16 @@ function htmlMatriksIuran(warga, transaksi, tahun, opsi = {}) {
   const kepala = `
     <thead class="bg-brand-800 text-white text-xs">
       <tr>
-        <th class="hidden sm:table-cell sticky left-0 z-10 bg-brand-800 w-10 min-w-[2.5rem] px-2 py-2 font-medium">No</th>
-        <th class="sticky left-0 sm:left-10 z-10 bg-brand-800 min-w-[7.5rem] sm:min-w-[10rem] px-3 py-2 font-medium text-left">Nama</th>
-        ${NAMA_BULAN.map((b, i) => `<th class="px-2 py-2 font-medium min-w-[4.5rem] ${tahun === thIni && i + 1 === blnIni ? "bg-brand-600" : ""}">${b}</th>`).join("")}
-        <th class="px-3 py-2 font-medium text-right min-w-[5.5rem]">Total</th>
+        <th class="w-10 px-2 py-2 font-medium">No</th>
+        <th class="px-3 py-2 font-medium text-left">Nama</th>
+        ${NAMA_BULAN.map((b, i) => `<th class="px-1 py-2 font-medium ${tahun === thIni && i + 1 === blnIni ? "bg-brand-600" : ""}" title="${b}">${b.slice(0, 3)}</th>`).join("")}
+        <th class="px-3 py-2 font-medium text-right">Total</th>
       </tr>
     </thead>`;
 
   const isi = daftar.map((w, idx) => {
     let totalRumah = 0;
-    const sel = NAMA_BULAN.map((_, i) => {
+    const sel = NAMA_BULAN.map((namaBln, i) => {
       const b = i + 1;
       const v = peta[w.nomor_rumah]?.[b] || 0;
       totalRumah += v;
@@ -234,17 +257,17 @@ function htmlMatriksIuran(warga, transaksi, tahun, opsi = {}) {
       const lewat = tahun < thIni || (tahun === thIni && b < blnIni);
       const warna = v ? "bg-emerald-50 text-emerald-800 font-medium" : (opsi.admin && lewat ? "bg-rose-50" : "");
       const klik = opsi.admin
-        ? `data-sel="${escapeHtml(w.nomor_rumah)}|${b}" title="Klik untuk input/ubah" `
+        ? `data-sel="${escapeHtml(w.nomor_rumah)}|${b}" title="${namaBln}: klik untuk input/ubah" `
         : "";
       const gayaKlik = opsi.admin ? "cursor-pointer hover:ring-2 hover:ring-inset hover:ring-brand-400" : "";
       const teks = v ? formatAngka(v) : (opsi.admin ? `<span class="text-stone-300">+</span>` : "");
-      return `<td ${klik}class="px-2 py-2 text-center whitespace-nowrap border-l border-stone-100 ${warna} ${gayaKlik}">${teks}</td>`;
+      return `<td ${klik}class="px-1 py-2 text-center text-xs whitespace-nowrap border-l border-stone-100 ${warna} ${gayaKlik}">${teks}</td>`;
     }).join("");
     totalSemua += totalRumah;
     return `
       <tr class="border-t border-stone-100">
-        <td class="hidden sm:table-cell sticky left-0 bg-white px-2 py-2 text-center text-stone-500">${idx + 1}</td>
-        <td class="sticky left-0 sm:left-10 z-[1] bg-white px-3 py-2 whitespace-nowrap border-r border-stone-100 sm:border-r-0"
+        <td class="px-2 py-2 text-center text-stone-500">${idx + 1}</td>
+        <td class="px-3 py-2 whitespace-nowrap"
             ${opsi.admin ? `data-pilih-rumah="${escapeHtml(w.nomor_rumah)}" title="Klik untuk bayar iuran sekaligus"` : ""}>
           <span class="font-medium ${opsi.admin ? "cursor-pointer hover:text-brand-700 hover:underline" : ""}">${escapeHtml(w.nama)}</span>
           <span class="ml-1 text-xs font-semibold text-brand-600">${escapeHtml(w.nomor_rumah)}</span>
@@ -257,15 +280,73 @@ function htmlMatriksIuran(warga, transaksi, tahun, opsi = {}) {
   const kaki = `
     <tfoot class="bg-stone-100 font-semibold text-xs">
       <tr class="border-t-2 border-stone-300">
-        <td class="hidden sm:table-cell sticky left-0 bg-stone-100"></td>
-        <td class="sticky left-0 sm:left-10 z-[1] bg-stone-100 px-3 py-2 whitespace-nowrap">Total per bulan</td>
-        ${NAMA_BULAN.map((_, i) => `<td class="px-2 py-2 text-center whitespace-nowrap">${totalBulan[i + 1] ? formatAngka(totalBulan[i + 1]) : "-"}</td>`).join("")}
+        <td></td>
+        <td class="px-3 py-2 whitespace-nowrap">Total per bulan</td>
+        ${NAMA_BULAN.map((_, i) => `<td class="px-1 py-2 text-center whitespace-nowrap">${totalBulan[i + 1] ? formatAngka(totalBulan[i + 1]) : "-"}</td>`).join("")}
         <td class="px-3 py-2 text-right whitespace-nowrap text-emerald-700">${formatRupiah(totalSemua)}</td>
       </tr>
     </tfoot>`;
 
   const kosong = `<tr><td colspan="15" class="px-4 py-6 text-center text-stone-500">Belum ada data warga.</td></tr>`;
   return `<table class="w-full text-sm">${kepala}<tbody>${daftar.length ? isi : kosong}</tbody>${daftar.length ? kaki : ""}</table>`;
+}
+
+/** Tampilan per bulan (HP & tablet): satu baris per rumah, tanpa geser ke samping */
+function htmlIuranBulanan({ peta, daftar }, tahun, bulan, opsi = {}) {
+  const iuran = CFG.IURAN_BULANAN || 25000;
+  const [thIni, blnIni] = todayWIB().split("-").map(Number);
+  const lewat = tahun < thIni || (tahun === thIni && bulan < blnIni);
+  const akanDatang = tahun > thIni || (tahun === thIni && bulan > blnIni);
+
+  let total = 0, lunas = 0;
+  const baris = daftar.map((w) => {
+    const v = peta[w.nomor_rumah]?.[bulan] || 0;
+    total += v;
+    if (v >= iuran) lunas++;
+    let status;
+    if (v >= iuran) {
+      status = `<span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-semibold whitespace-nowrap"><i class="fa-solid fa-circle-check mr-1"></i>${formatAngka(v)}</span>`;
+    } else if (v > 0) {
+      status = `<span class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 font-semibold whitespace-nowrap">${formatAngka(v)} <span class="font-normal">(kurang ${formatAngka(iuran - v)})</span></span>`;
+    } else if (akanDatang) {
+      status = `<span class="text-stone-400">—</span>`;
+    } else if (opsi.admin && lewat) {
+      status = `<span class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-medium whitespace-nowrap">Belum bayar</span>`;
+    } else {
+      status = `<span class="text-stone-500 whitespace-nowrap">Belum bayar</span>`;
+    }
+    const klik = opsi.admin
+      ? `data-sel="${escapeHtml(w.nomor_rumah)}|${bulan}" role="button" tabindex="0" title="Ketuk untuk input/ubah"`
+      : "";
+    return `
+      <li ${klik} class="flex items-center gap-3 px-4 py-3 ${opsi.admin ? "cursor-pointer active:bg-brand-50 hover:bg-stone-50" : ""}">
+        <span class="flex-1 min-w-0 truncate"><span class="font-medium">${escapeHtml(w.nama)}</span>
+          <span class="ml-1 text-sm font-semibold text-brand-600">${escapeHtml(w.nomor_rumah)}</span></span>
+        <span class="text-sm text-right">${status}</span>
+        ${opsi.admin ? `<i class="fa-solid fa-chevron-right text-stone-300"></i>` : ""}
+      </li>`;
+  }).join("");
+
+  const tombol = (arah, ikon, aktif, label) => `
+    <button type="button" data-geser-bulan="${arah}" ${aktif ? "" : "disabled"} aria-label="${label}"
+      class="w-11 h-11 shrink-0 grid place-items-center rounded-xl border border-stone-300 bg-white text-stone-700 hover:bg-stone-50 disabled:opacity-30 disabled:cursor-not-allowed">
+      <i class="fa-solid ${ikon}"></i></button>`;
+
+  return `
+    <div class="flex items-center justify-between gap-2 px-4 py-3 bg-stone-50 border-y border-stone-100">
+      ${tombol(-1, "fa-chevron-left", bulan > 1, "Bulan sebelumnya")}
+      <div class="text-center min-w-0">
+        <p class="font-bold text-lg leading-tight">${NAMA_BULAN[bulan - 1]} ${tahun}</p>
+        <p class="text-sm text-stone-600">${akanDatang ? "Belum jatuh tempo" : `Lunas <b>${lunas}</b> dari ${daftar.length} rumah`}</p>
+      </div>
+      ${tombol(1, "fa-chevron-right", bulan < 12, "Bulan berikutnya")}
+    </div>
+    ${daftar.length
+      ? `<ul class="divide-y divide-stone-100">${baris}</ul>
+         <div class="px-4 py-3 bg-stone-100 border-t-2 border-stone-300 font-semibold flex justify-between gap-3">
+           <span>Total ${NAMA_BULAN[bulan - 1]}</span><span class="text-emerald-700">${formatRupiah(total)}</span>
+         </div>`
+      : `<p class="px-4 py-6 text-center text-stone-500">Belum ada data warga.</p>`}`;
 }
 
 /**

@@ -384,51 +384,40 @@ document.addEventListener("click", async (e) => {
 /* ---------------------------------------------------------------------
  * Buku kas: tabel iuran (klik sel) & tabel pengeluaran per bulan
  * ------------------------------------------------------------------- */
-let tahunMatriks = null; // tahun yang terakhir ditampilkan di tabel iuran
+let bulanIuranHp = null; // bulan di tampilan per bulan (HP/tablet); null = bawaan
 
 function renderBukuKasAdmin() {
   const tahun = Number(document.getElementById("adm-kas-tahun").value);
   document.querySelectorAll(".label-tahun").forEach((el) => (el.textContent = tahun));
   document.querySelectorAll(".label-iuran").forEach((el) => (el.textContent = formatRupiah(IURAN_BULANAN)));
 
-  // Tahun sama (mis. setelah simpan) → pertahankan posisi geser; tahun baru → ke bulan ini
-  const wadah = document.getElementById("adm-matriks-iuran");
-  // (scrollLeft 0 = belum pernah digeser / tab baru dibuka lagi → geser otomatis)
-  const posisiLama = tahun === tahunMatriks && wadah.scrollLeft > 0 ? wadah.scrollLeft : null;
-  wadah.innerHTML = htmlMatriksIuran(kasCache.warga, kasCache.transaksi, tahun, { admin: true });
-  tahunMatriks = tahun;
-  // Tunggu 1 frame: Tailwind Play CDN baru menyusun CSS untuk kelas baru setelah
-  // innerHTML berubah, jadi lebar kolom belum benar bila diukur langsung.
-  requestAnimationFrame(() => {
-    if (posisiLama !== null) wadah.scrollLeft = posisiLama;
-    else gulirKeBulanIni(wadah, tahun);
-  });
-
+  bulanIuranHp ??= bulanIuranBawaan(tahun);
+  // Tanpa geser ke samping: tabel 12 bulan di layar lebar, per bulan di HP/tablet
+  document.getElementById("adm-matriks-iuran").innerHTML =
+    htmlTabelIuran(kasCache.warga, kasCache.transaksi, tahun, bulanIuranHp, { admin: true });
   document.getElementById("adm-tabel-pengeluaran").innerHTML =
     htmlPengeluaran(kasCache.transaksi, tahun, { admin: true });
 }
 
-/**
- * Geser tabel iuran ke samping agar bulan lalu & bulan ini langsung terlihat
- * di sebelah kolom Nama (di HP hanya ±3 bulan yang muat). Hanya untuk tahun berjalan.
- */
-function gulirKeBulanIni(wadah, tahun) {
-  wadah.scrollLeft = 0;
-  const [thIni, blnIni] = todayWIB().split("-").map(Number);
-  if (tahun !== thIni) return;
-  const kolom = wadah.querySelectorAll("thead th"); // [No, Nama, Jan … Des, Total]
-  const nama = kolom[1];
-  const kini = kolom[1 + blnIni];
-  const target = kolom[2 + Math.max(0, blnIni - 2)]; // mulai dari bulan lalu
-  if (!nama || !kini || !target) return;
-  // Layar lebar: bulan ini sudah terlihat → biarkan mulai dari Januari
-  if (kini.getBoundingClientRect().right <= wadah.getBoundingClientRect().right) return;
-  // Pakai posisi di layar (offsetLeft kolom sticky dihitung dari <body>, bukan dari tabel)
-  const geser = target.getBoundingClientRect().left - nama.getBoundingClientRect().right;
-  wadah.scrollLeft = Math.max(0, Math.round(geser));
-}
+// Ganti tahun → tampilan per bulan kembali ke bulan bawaan tahun itu
+document.getElementById("adm-kas-tahun").addEventListener("change", () => {
+  bulanIuranHp = null;
+  renderBukuKasAdmin();
+});
 
-document.getElementById("adm-kas-tahun").addEventListener("change", renderBukuKasAdmin);
+// Tombol ‹ › di tampilan per bulan
+document.getElementById("adm-matriks-iuran").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-geser-bulan]");
+  if (!btn || btn.disabled) return;
+  bulanIuranHp = Math.min(12, Math.max(1, bulanIuranHp + Number(btn.dataset.geserBulan)));
+  renderBukuKasAdmin();
+});
+
+// Baris per bulan bisa dibuka dengan keyboard (Enter / Spasi)
+document.getElementById("adm-matriks-iuran").addEventListener("keydown", (e) => {
+  const el = e.target.closest("li[data-sel]");
+  if (el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); el.click(); }
+});
 
 /* ---------------------------------------------------------------------
  * Bayar iuran sekaligus: nominal dibagi per IURAN_BULANAN ke bulan yang
