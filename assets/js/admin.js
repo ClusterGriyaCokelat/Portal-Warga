@@ -1,6 +1,6 @@
 /* =====================================================================
  * admin.js — Panel Pengurus (login Supabase Auth email + password)
- *  - Generator jadwal piket (acak Senin–Minggu) → tabel jadwal_piket
+ *  - Generator jadwal piket (urut bergiliran, melanjutkan jadwal terakhir) → tabel jadwal_piket
  *  - Broadcast OneSignal via Edge Function "kirim-notifikasi"
  *  - Input & riwayat uang kas (bendahara)
  *  - Kelola pengumuman / status keamanan
@@ -11,7 +11,8 @@
  * adalah RLS + fungsi is_admin() di database (lihat supabase/schema.sql).
  * ===================================================================== */
 
-let jadwalDraf = []; // hasil acak yang belum disimpan
+let jadwalDraf = []; // draf jadwal yang belum disimpan
+const NOTIF_AKTIF = CFG.NOTIF_AKTIF === true; // broadcast notifikasi (config.js)
 
 /* =====================================================================
  * AUTENTIKASI
@@ -113,14 +114,24 @@ function tanggalDijadwalkan(bulan) {
   return hasil;
 }
 
-/** Fisher–Yates shuffle (acak adil, tidak bias) */
-function acak(array) {
-  const a = [...array];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
+/**
+ * Urutan giliran yang MELANJUTKAN jadwal sebelumnya (bukan acak).
+ * Rumah yang paling lama tidak bertugas mendapat giliran lebih dulu, sehingga
+ * siklus yang sudah berjalan (mis. 87 → 88 → 89 → …) tetap sama persis.
+ * Rumah yang belum pernah bertugas (warga baru) ditaruh paling depan,
+ * berurutan sesuai daftar warga. Bila belum ada jadwal sama sekali,
+ * urutan = urutan daftar warga.
+ *
+ * warga : warga aktif, urut sesuai daftar (kolom id)
+ * lalu  : jadwal SEBELUM tanggal pertama yang disusun, urut dari yang terbaru
+ */
+function susunUrutanGiliran(warga, lalu) {
+  const terakhir = {}; // nomor_rumah → tanggal terakhir bertugas
+  for (const j of lalu) if (!(j.nomor_rumah in terakhir)) terakhir[j.nomor_rumah] = j.tanggal;
+  return warga
+    .map((w, i) => ({ w, i, t: terakhir[w.nomor_rumah] || "" }))
+    .sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : a.i - b.i))
+    .map((x) => x.w);
 }
 
 document.getElementById("btn-acak").addEventListener("click", async (e) => {
@@ -130,24 +141,21 @@ document.getElementById("btn-acak").addEventListener("click", async (e) => {
   const daftarTanggal = tanggalDijadwalkan(bulan);
   if (!daftarTanggal.length) return toast("Bulan tersebut sudah lewat. Pilih bulan lain.", "error");
 
-  const pulihkan = tombolLoading(e.currentTarget, "Mengacak...");
+  const pulihkan = tombolLoading(e.currentTarget, "Menyusun...");
   try {
     const { data: warga, error } = await sb
-      .from("warga").select("nama, nomor_rumah").eq("aktif", true);
+      .from("warga").select("nama, nomor_rumah").eq("aktif", true).order("id");
     if (error) throw error;
     if (!warga.length) return toast("Belum ada warga aktif. Tambahkan di tab Warga.", "error");
 
-    // Hitung berapa kali tiap rumah bertugas dalam 30 hari sebelum tanggal pertama
+    // Jadwal terakhir sebelum tanggal pertama → dasar melanjutkan urutan giliran
     const awal = daftarTanggal[0];
-    const { data: lalu } = await sb
-      .from("jadwal_piket").select("nomor_rumah")
-      .gte("tanggal", tambahHari(awal, -30)).lt("tanggal", awal);
-    const hitungLalu = {};
-    (lalu || []).forEach((j) => { hitungLalu[j.nomor_rumah] = (hitungLalu[j.nomor_rumah] || 0) + 1; });
+    const { data: lalu, error: errLalu } = await sb
+      .from("jadwal_piket").select("tanggal, nomor_rumah")
+      .lt("tanggal", awal).order("tanggal", { ascending: false }).limit(200);
+    if (errLalu) throw errLalu;
 
-    // Acak dulu, lalu urutkan (stabil) dari yang paling jarang bertugas.
-    // Rumah di depan mendapat giliran lebih dulu / lebih banyak bila hari tidak habis dibagi.
-    const urutan = acak(warga).sort((a, b) => (hitungLalu[a.nomor_rumah] || 0) - (hitungLalu[b.nomor_rumah] || 0));
+    const urutan = susunUrutanGiliran(warga, lalu || []);
 
     // Isi tanggal berurutan secara berputar: semua rumah kebagian dulu sebelum ada yang mengulang.
     jadwalDraf = daftarTanggal.map((tanggal, i) => {
@@ -155,19 +163,36 @@ document.getElementById("btn-acak").addEventListener("click", async (e) => {
       return { tanggal, hari: NAMA_HARI[indeksHariSenin(tanggal)], nomor_rumah: w.nomor_rumah, nama_warga: w.nama };
     });
 
+    // ---- Keterangan di bawah tombol ----
     const nHari = daftarTanggal.length;
     const nRumah = warga.length;
     const dilewati = jumlahHariBulan(bulan) - nHari;
+    const tglPendek = (t) => formatTanggal(t, { day: "numeric", month: "short" });
+    const baris = [];
+
+    const akhir = (lalu || [])[0];
+    if (akhir) {
+      baris.push(`Melanjutkan jadwal terakhir: <b>${tglPendek(akhir.tanggal)}</b> Rumah <b>${escapeHtml(akhir.nomor_rumah)}</b> → <b>${tglPendek(awal)}</b> Rumah <b>${escapeHtml(urutan[0].nomor_rumah)}</b>.`);
+      if (akhir.tanggal < tambahHari(awal, -1)) {
+        baris.push(`<span class="text-amber-700 font-semibold"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Tanggal ${tglPendek(tambahHari(akhir.tanggal, 1))} – ${tglPendek(tambahHari(awal, -1))} belum punya jadwal. Sebaiknya susun bulan sebelumnya dulu agar urutan tidak terlewat.</span>`);
+      }
+    } else {
+      baris.push("Belum ada jadwal sebelumnya, urutan mengikuti daftar warga.");
+    }
+    baris.push(`Urutan giliran: ${urutan.map((w) => escapeHtml(w.nomor_rumah)).join(" → ")} → (ulang)`);
+
     let info = `${namaBulan(bulan)}: ${nHari} hari untuk ${nRumah} rumah aktif — `;
     info += nRumah >= nHari
-      ? `${nHari} rumah bertugas masing-masing 1 kali, ${nRumah - nHari} rumah belum kebagian (diprioritaskan bulan berikutnya).`
+      ? `${nHari} rumah bertugas masing-masing 1 kali, ${nRumah - nHari} rumah lanjut bulan berikutnya.`
       : `tiap rumah bertugas ${Math.floor(nHari / nRumah)}–${Math.ceil(nHari / nRumah)} kali.`;
     if (dilewati) info += ` ${dilewati} tanggal (hari ini & sebelumnya) tidak diubah.`;
-    document.getElementById("info-acak").textContent = info;
+    baris.push(info);
+
+    document.getElementById("info-acak").innerHTML = baris.map((b) => `<p>${b}</p>`).join("");
     renderPratinjauJadwal(bulan);
     document.getElementById("btn-simpan-jadwal").disabled = false;
   } catch (err) {
-    toast("Gagal mengacak: " + err.message, "error");
+    toast("Gagal menyusun jadwal: " + err.message, "error");
   } finally {
     pulihkan();
   }
@@ -210,7 +235,8 @@ document.getElementById("btn-simpan-jadwal").addEventListener("click", async (e)
     if (error) throw error;
     toast("Jadwal tersimpan & langsung tampil di portal warga.", "sukses");
     jadwalDraf = [];
-    document.getElementById("form-broadcast").scrollIntoView({ behavior: "smooth" });
+    // Arahkan ke form broadcast untuk mengumumkan jadwal baru (hanya bila notifikasi aktif)
+    if (NOTIF_AKTIF) document.getElementById("form-broadcast")?.scrollIntoView({ behavior: "smooth" });
   } catch (err) {
     toast("Gagal menyimpan jadwal: " + err.message, "error");
   } finally {
@@ -221,9 +247,13 @@ document.getElementById("btn-simpan-jadwal").addEventListener("click", async (e)
 
 /* ---------------------------------------------------------------------
  * Broadcast OneSignal (lewat Edge Function, JWT admin ikut terkirim otomatis)
+ * Disembunyikan & dinonaktifkan bila NOTIF_AKTIF = false (config.js).
  * ------------------------------------------------------------------- */
+if (NOTIF_AKTIF) tampil("kartu-broadcast", true);
+
 document.getElementById("form-broadcast").addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (!NOTIF_AKTIF) return toast("Notifikasi sedang dinonaktifkan.", "info");
   if (!confirm("Kirim notifikasi ke SEMUA warga?")) return;
 
   const pulihkan = tombolLoading(e.submitter || e.target.querySelector("button"), "Mengirim...");

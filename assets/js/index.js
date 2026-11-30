@@ -9,6 +9,7 @@
 
 const KUNCI_RUMAH_LOKAL = "portal_nomor_rumah";   // nomor rumah perangkat ini (permanen)
 const KUNCI_LEWATI_RUMAH = "portal_lewati_rumah"; // popup dilewati (hanya sesi ini)
+const NOTIF_AKTIF = CFG.NOTIF_AKTIF === true;      // fitur pengingat (config.js)
 let bulanTampil = todayWIB().slice(0, 7);          // bulan jadwal yang sedang ditampilkan ("YYYY-MM")
 let jadwalLengkapHp = false;                       // HP: false = 7 hari ke depan, true = sebulan
 
@@ -495,13 +496,23 @@ function langgananRealtime() {
  * "Izinkan" → tag nomor_rumah dipasang otomatis. Bila satu rumah memakai
  * 2+ HP, setiap HP memasang tag dengan nilai yang SAMA, sehingga filter
  * tag nomor_rumah=87 menjangkau semua HP rumah tersebut.
+ *
+ * Bila NOTIF_AKTIF = false (config.js): kartu pengingat & langkah
+ * "Aktifkan pengingat?" di popup disembunyikan, dan SDK tidak dimuat sama sekali.
  * ------------------------------------------------------------------- */
 window.OneSignalDeferred = window.OneSignalDeferred || [];
 
 // Path dasar situs. Di GitHub Pages project site: "/nama-repo/"
 const BASE_PATH = location.pathname.replace(/[^/]*$/, "");
 
-OneSignalDeferred.push(async (OneSignal) => {
+if (NOTIF_AKTIF) {
+  const sdk = document.createElement("script");
+  sdk.src = "https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js";
+  sdk.defer = true;
+  document.head.appendChild(sdk);
+}
+
+if (NOTIF_AKTIF) OneSignalDeferred.push(async (OneSignal) => {
   try {
     await OneSignal.init({
       appId: CFG.ONESIGNAL_APP_ID,
@@ -550,6 +561,7 @@ function pesanTidakDidukung() {
 
 /** Tentukan isi kartu pengingat berdasarkan nomor rumah & izin browser */
 function perbaruiKartuNotif() {
+  if (!NOTIF_AKTIF) return;
   const rumah = rumahSaya();
   const tampilkan = (id) => ["notif-isi-rumah", "notif-langkah-izin", "notif-terdaftar", "notif-tidak-didukung"]
     .forEach((x) => tampil(x, x === id));
@@ -572,7 +584,8 @@ function perbaruiKartuNotif() {
 
 /** Bisakah dialog izin browser dimunculkan sekarang? (untuk langkah 3 popup) */
 function bisaMintaIzinNotif() {
-  return !!window._oneSignalSiap
+  return NOTIF_AKTIF
+    && !!window._oneSignalSiap
     && window.OneSignal?.Notifications?.isPushSupported?.()
     && typeof Notification !== "undefined"
     && Notification.permission === "default";
@@ -585,7 +598,7 @@ function bisaMintaIzinNotif() {
  */
 function pasangTagRumah() {
   const rumah = rumahSaya();
-  if (!rumah || !window._oneSignalSiap) return;
+  if (!NOTIF_AKTIF || !rumah || !window._oneSignalSiap) return;
   OneSignalDeferred.push(async (OneSignal) => {
     if (!OneSignal.Notifications.permission) return;
     if (typeof OneSignal.User?.addTag === "function") {
@@ -632,6 +645,15 @@ document.getElementById("btn-jadwal-lengkap").addEventListener("click", () => {
   jadwalLengkapHp = !jadwalLengkapHp;
   muatJadwal();
 });
+
+// Kartu pengingat: tampil di samping kartu piket bila fitur aktif;
+// bila tidak, kartu piket hari ini memakai lebar penuh.
+if (NOTIF_AKTIF) {
+  tampil("notifikasi", true);
+} else {
+  document.getElementById("grid-piket")?.classList.remove("lg:grid-cols-5");
+  document.getElementById("pengumuman-piket")?.classList.remove("lg:col-span-3");
+}
 
 // Tabel iuran semua warga: terbuka di layar lebar, dilipat di HP
 if (window.matchMedia("(min-width: 640px)").matches) document.getElementById("detail-matriks").open = true;

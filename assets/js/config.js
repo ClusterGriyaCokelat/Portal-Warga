@@ -16,6 +16,13 @@ window.APP_CONFIG = {
   // OneSignal → Settings → Keys & IDs
   ONESIGNAL_APP_ID: "2166ac5b-b4c3-42f5-b179-bd7f6aaf5155",
 
+  // Semua fitur notifikasi HP (OneSignal):
+  //  - kartu "Pengingat Giliran Piket" di halaman warga
+  //  - form "Kirim Notifikasi Broadcast" di panel pengurus
+  // false = disembunyikan & SDK OneSignal tidak dimuat. Ubah ke true untuk menyalakan lagi.
+  // Catatan: kiriman otomatis dari server diatur terpisah lewat job pg_cron (lihat supabase/cron.sql).
+  NOTIF_AKTIF: false,
+
   // Identitas cluster
   NAMA_CLUSTER: "Cluster Griya Cokelat",
   ALAMAT_CLUSTER: "Waru, Kec. Parung, Kabupaten Bogor, Jawa Barat 16330",

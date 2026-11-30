@@ -21,8 +21,7 @@
   <!-- Supabase JS v2 (versi dipatok) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 
-  <!-- OneSignal Web SDK v16 -->
-  <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+  <!-- OneSignal Web SDK v16 dimuat oleh index.js HANYA bila NOTIF_AKTIF = true (config.js) -->
 </head>
 
 <body class="bg-stone-50 text-stone-800 font-sans antialiased pb-20 md:pb-0">
@@ -70,12 +69,12 @@
     </section>
 
     <!-- ============================== PIKET HARI INI + PENGINGAT ============================== -->
-    <div class="grid gap-4 lg:grid-cols-5 !mt-4">
+    <div id="grid-piket" class="grid gap-4 lg:grid-cols-5 !mt-4">
       <!-- Otomatis dari jadwal_piket hari ini (diisi index.js) -->
       <section id="pengumuman-piket" class="lg:col-span-3"></section>
 
-      <!-- Pengingat (OneSignal) -->
-      <section id="notifikasi" class="lg:col-span-2 bg-white rounded-2xl border border-stone-200 p-5 flex flex-col">
+      <!-- Pengingat (OneSignal). Tersembunyi bila NOTIF_AKTIF = false; index.js yang menampilkan. -->
+      <section id="notifikasi" class="hidden lg:col-span-2 bg-white rounded-2xl border border-stone-200 p-5 flex flex-col">
         <div class="flex items-start gap-3">
           <span class="w-11 h-11 shrink-0 rounded-xl grid place-items-center text-lg bg-amber-100 text-amber-700"><i class="fa-solid fa-bell"></i></span>
           <div>
@@ -267,7 +266,7 @@
         <img src="assets/logo-192.png" alt="" aria-hidden="true" width="64" height="64" class="w-16 h-16 mx-auto rounded-full shadow" />
         <div class="text-center">
           <h2 class="text-xl font-bold">Selamat datang!</h2>
-          <p class="text-stone-600 mt-1">Masukkan nomor rumah Anda agar bisa mendapat pengingat giliran piket.</p>
+          <p class="text-stone-600 mt-1">Masukkan nomor rumah Anda agar giliran piket dan iuran rumah Anda langsung ditandai.</p>
         </div>
         <div>
           <label for="input-rumah-awal" class="block font-semibold mb-1">Nomor rumah</label>
